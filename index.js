@@ -325,6 +325,9 @@ export function createWssController() {
             const worldId = q('#wss-exp-world-select').value;
             const world = listScenelogWorlds(ctx).find(w => w.id === worldId);
             if (world) {
+                if (world.worldStub) {
+                    throw new Error(`세계관 "${world.display_ko?.name || world.name}"은 아직 불러오지 않은 상태입니다. 씬로그에서 해당 세계관을 한 번 선택한 뒤 다시 내보내 주세요.`);
+                }
                 sections.push({
                     title: `씬로그 세계관: ${world.display_ko?.name || world.name}`,
                     fileBase: `scenelog_world_${world.display_ko?.name || world.name}`,

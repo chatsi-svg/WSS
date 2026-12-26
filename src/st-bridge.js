@@ -29,9 +29,29 @@ export function getCurrentCharacterInfo(ctx = getStContext()) {
 let worldInfoModulePromise = null;
 async function getWorldInfoModule() {
     if (!worldInfoModulePromise) {
-        worldInfoModulePromise = import('../../../world-info.js').catch(() => null);
+        worldInfoModulePromise = (async () => {
+            for (const rel of ['../../../../world-info.js', '../../../world-info.js']) {
+                try {
+                    const mod = await import(rel);
+                    if (mod && (mod.world_info || mod.world_names || mod.selected_world_info)) return mod;
+                } catch { /* try next */ }
+            }
+            return null;
+        })();
     }
     return worldInfoModulePromise;
+}
+
+async function fetchWorldInfoList(ctx) {
+    try {
+        const headers = { ...(ctx?.getRequestHeaders?.() || {}), 'Content-Type': 'application/json' };
+        const res = await fetch('/api/worldinfo/list', { method: 'POST', headers, body: '{}' });
+        if (!res.ok) return [];
+        const data = await res.json().catch(() => null);
+        return Array.isArray(data?.world_names) ? data.world_names : (Array.isArray(data) ? data : []);
+    } catch {
+        return [];
+    }
 }
 
 export async function collectConnectedLorebooks(ctx = getStContext()) {
@@ -78,9 +98,10 @@ export async function collectConnectedLorebooks(ctx = getStContext()) {
     if (Array.isArray(globalSelected)) globalSelected.forEach(w => add(w, '전역 활성'));
 
     // 6. 전체 로어북 목록 (미연결 포함)
-    const allWorldNames = Array.isArray(wi?.world_names)
+    let allWorldNames = Array.isArray(wi?.world_names)
         ? wi.world_names
         : (Array.isArray(globalThis.world_names) ? globalThis.world_names : []);
+    if (!allWorldNames.length) allWorldNames = await fetchWorldInfoList(ctx);
     for (const w of allWorldNames) {
         if (!tagsByName.has(w)) tagsByName.set(w, new Set(['전체 목록']));
     }
@@ -140,8 +161,28 @@ export async function saveWeaveKitState(nextState, ctx = getStContext()) {
 }
 
 export function listScenelogWorlds(ctx = getStContext()) {
-    const sr = ctx?.extensionSettings?.sceneReader;
-    return Array.isArray(sr?.customWorlds) ? sr.customWorlds : [];
+    const byId = new Map();
+    const addList = list => {
+        if (!Array.isArray(list)) return;
+        for (const w of list) {
+            if (!w || typeof w !== 'object' || !w.id) continue;
+            if (w.id === 'custom-general-world') continue;
+            const prev = byId.get(w.id);
+            if (!prev || (prev.worldStub && !w.worldStub)) byId.set(w.id, w);
+        }
+    };
+
+    try {
+        for (let i = 0; i < (globalThis.localStorage?.length || 0); i++) {
+            const key = globalThis.localStorage.key(i);
+            if (!key || !key.startsWith('scene-reader-custom-worlds-v1')) continue;
+            const parsed = JSON.parse(globalThis.localStorage.getItem(key) || '[]');
+            addList(parsed);
+        }
+    } catch { /* ignore storage parse error */ }
+
+    addList(ctx?.extensionSettings?.sceneReader?.customWorlds);
+    return [...byId.values()];
 }
 
 export async function saveScenelogCustomWorld(worldObj, ctx = getStContext()) {
