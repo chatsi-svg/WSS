@@ -26,8 +26,17 @@ export function getCurrentCharacterInfo(ctx = getStContext()) {
     };
 }
 
+let worldInfoModulePromise = null;
+async function getWorldInfoModule() {
+    if (!worldInfoModulePromise) {
+        worldInfoModulePromise = import('../../../world-info.js').catch(() => null);
+    }
+    return worldInfoModulePromise;
+}
+
 export async function collectConnectedLorebooks(ctx = getStContext()) {
     if (!ctx) return [];
+    const wi = await getWorldInfoModule();
     const chid = ctx.characterId ?? globalThis.this_chid;
     const char = Array.isArray(ctx.characters) ? ctx.characters[chid] : globalThis.characters?.[chid];
     const tagsByName = new Map();
@@ -38,26 +47,40 @@ export async function collectConnectedLorebooks(ctx = getStContext()) {
         tagsByName.get(clean).add(source);
     };
 
+    // 1. 캐릭터 기본 로어북
     add(char?.data?.extensions?.world, '캐릭터 기본');
+
+    // 2. 캐릭터 추가 로어북 (charLore[].name 은 보통 .png 확장자를 제외한 avatar 이름)
     const extraWorlds = char?.data?.extensions?.extra_worlds || [];
     if (Array.isArray(extraWorlds)) extraWorlds.forEach(w => add(w, '캐릭터 추가'));
 
-    const charLoreList = ctx.worldInfoData?.charLore || globalThis.world_info?.charLore || [];
+    const charKey = String(char?.avatar || '').replace(/\.[^/.]+$/, '');
+    const charLoreList = wi?.world_info?.charLore || ctx.worldInfoData?.charLore || globalThis.world_info?.charLore || [];
     if (Array.isArray(charLoreList) && char?.avatar) {
-        const found = charLoreList.find(item => item?.name === char.avatar || item?.name === char.name);
+        const found = charLoreList.find(item => item?.name === charKey || item?.name === char.avatar || item?.name === char.name);
         if (Array.isArray(found?.extraBooks)) found.extraBooks.forEach(w => add(w, '캐릭터 추가'));
     }
 
+    // 3. 현재 채팅 로어북
+    const metaKey = wi?.METADATA_KEY || 'world_info';
     const chatMeta = ctx.chatMetadata || globalThis.chat_metadata || {};
-    add(chatMeta.world_info, '현재 채팅');
+    add(chatMeta[metaKey] || chatMeta.world_info, '현재 채팅');
 
-    const personaLore = ctx.powerUserSettings?.persona_lorebook || globalThis.power_user?.persona_lorebook;
+    // 4. 페르소나 로어북
+    const personaLore = ctx.powerUserSettings?.persona_description_lorebook
+        || ctx.powerUserSettings?.persona_lorebook
+        || globalThis.power_user?.persona_description_lorebook
+        || globalThis.power_user?.persona_lorebook;
     add(personaLore, '페르소나');
 
-    const globalSelected = globalThis.selected_world_info || [];
+    // 5. 전역 활성 로어북
+    const globalSelected = wi?.selected_world_info || globalThis.selected_world_info || [];
     if (Array.isArray(globalSelected)) globalSelected.forEach(w => add(w, '전역 활성'));
 
-    const allWorldNames = Array.isArray(globalThis.world_names) ? globalThis.world_names : [];
+    // 6. 전체 로어북 목록 (미연결 포함)
+    const allWorldNames = Array.isArray(wi?.world_names)
+        ? wi.world_names
+        : (Array.isArray(globalThis.world_names) ? globalThis.world_names : []);
     for (const w of allWorldNames) {
         if (!tagsByName.has(w)) tagsByName.set(w, new Set(['전체 목록']));
     }
