@@ -11,8 +11,6 @@ import {
 import {
     parseWeaveKitInput,
     buildUpdatedWeaveState,
-    parseScenelogWorldInput,
-    parseScenelogCharacterInput,
 } from './src/import-core.js';
 import {
     getStContext,
@@ -22,7 +20,6 @@ import {
     fetchWeaveKitState,
     saveWeaveKitState,
     listScenelogWorlds,
-    saveScenelogCustomWorld,
     downloadTextFile,
     downloadZipBundle,
     copyToClipboard,
@@ -134,37 +131,25 @@ function buildDialogHtml() {
                     <h3>업로드 대상 선택</h3>
                     <div class="wss-grid-2">
                         <div>
-                            <label for="wss-imp-target">어디에 올릴까요?</label>
+                            <label for="wss-imp-target">위브키트 업로드 방식</label>
                             <select id="wss-imp-target" class="text_pole">
-                                <option value="weave_new">위브키트 · 새 슬롯으로 추가</option>
-                                <option value="weave_append">위브키트 · 기존 슬롯에 분리정보 추가</option>
-                                <option value="scenelog_world">씬로그 · 고급세계관 추가</option>
-                                <option value="scenelog_character">씬로그 · 인물 JSON 검증/내보내기</option>
+                                <option value="weave_new">새 슬롯으로 추가</option>
+                                <option value="weave_append">기존 슬롯에 분리정보 추가</option>
                             </select>
                         </div>
                         <div id="wss-imp-name-wrap">
-                            <label id="wss-imp-name-label" for="wss-imp-name">저장할 이름 (새 슬롯명)</label>
+                            <label id="wss-imp-name-label" for="wss-imp-name">저장할 새 슬롯 이름</label>
                             <input id="wss-imp-name" type="text" class="text_pole" placeholder="예: 2장_졸업후_업데이트">
                         </div>
                     </div>
 
                     <div id="wss-imp-weave-existing-wrap" hidden>
-                        <label for="wss-imp-weave-slot">엔트리를 추가할 기존 슬롯</label>
+                        <label for="wss-imp-weave-slot">분리정보를 추가할 기존 슬롯</label>
                         <select id="wss-imp-weave-slot" class="text_pole"></select>
                     </div>
 
                     <div id="wss-imp-weave-bind-wrap">
                         <label class="checkbox_label"><input id="wss-imp-weave-bind" type="checkbox" checked><span>저장한 새 슬롯을 현재 채팅방에 바로 연결</span></label>
-                    </div>
-
-                    <div id="wss-imp-char-kind-wrap" hidden>
-                        <label for="wss-imp-char-kind">씬로그 인물 종류</label>
-                        <select id="wss-imp-char-kind" class="text_pole">
-                            <option value="">JSON 안의 entity_type 따름</option>
-                            <option value="character">캐릭터 (character)</option>
-                            <option value="persona">페르소나 (persona)</option>
-                            <option value="npc">NPC (npc)</option>
-                        </select>
                     </div>
                 </div>
 
@@ -358,14 +343,6 @@ export function createWssController() {
         q('#wss-imp-weave-existing-wrap').hidden = target !== 'weave_append';
         q('#wss-imp-weave-bind-wrap').hidden = target !== 'weave_new';
         q('#wss-imp-name-wrap').hidden = target === 'weave_append';
-        q('#wss-imp-char-kind-wrap').hidden = target !== 'scenelog_character';
-
-        const labelMap = {
-            weave_new: '저장할 새 슬롯 이름',
-            scenelog_world: '저장할 세계관 이름',
-            scenelog_character: '저장할 인물 이름 (비우면 JSON 이름 사용)',
-        };
-        if (labelMap[target]) q('#wss-imp-name-label').textContent = labelMap[target];
     }
 
     // 이벤트 바인딩
@@ -439,40 +416,21 @@ export function createWssController() {
         const ctx = getStContext();
 
         try {
-            if (target === 'weave_new' || target === 'weave_append') {
-                const { state, char } = await fetchWeaveKitState(ctx);
-                const parsed = parseWeaveKitInput(rawText);
-                const updated = buildUpdatedWeaveState(state, parsed, {
-                    mode: target === 'weave_append' ? 'append_entries' : 'new_slot',
-                    targetSlotId: q('#wss-imp-weave-slot').value,
-                    newTitle: customName,
-                    chatKey: char.chatKey,
-                    bindToCurrentChat: q('#wss-imp-weave-bind').checked,
-                });
-                await saveWeaveKitState(updated.state, ctx);
-                await refreshState();
-                statusEl.textContent = target === 'weave_append'
-                    ? `위브키트 슬롯 "${updated.savedSlot.title}"에 분리정보 엔트리를 추가 저장했습니다.`
-                    : `위브키트 새 슬롯 "${updated.savedSlot.title}"을 추가 저장했습니다.`;
-                notify('success', statusEl.textContent);
-            } else if (target === 'scenelog_world') {
-                const worldObj = parseScenelogWorldInput(rawText, { customName });
-                await saveScenelogCustomWorld(worldObj, ctx);
-                await refreshState();
-                statusEl.textContent = `씬로그 고급세계관 "${worldObj.display_ko.name}"을 추가 저장했습니다. (씬로그를 다시 열면 목록에 표시됩니다.)`;
-                notify('success', statusEl.textContent);
-            } else if (target === 'scenelog_character') {
-                const charObj = parseScenelogCharacterInput(rawText, {
-                    kindOverride: q('#wss-imp-char-kind').value,
-                    nameOverride: customName,
-                });
-                const formatted = JSON.stringify(charObj, null, 2);
-                q('#wss-imp-text').value = formatted;
-                const filename = `${sanitizeFilename(charObj.entity_name)}_${charObj.entity_type}.json`;
-                downloadTextFile(filename, formatted, 'application/json;charset=utf-8');
-                statusEl.textContent = `검증 완료: "${charObj.entity_name}" (${charObj.entity_type}, ${charObj.records.length}개 기록). 저장된 JSON 파일(${filename})을 씬로그 인물 탭에서 가져오세요.`;
-                notify('success', '씬로그 인물 JSON 검증 및 파일 저장 완료');
-            }
+            const { state, char } = await fetchWeaveKitState(ctx);
+            const parsed = parseWeaveKitInput(rawText);
+            const updated = buildUpdatedWeaveState(state, parsed, {
+                mode: target === 'weave_append' ? 'append_entries' : 'new_slot',
+                targetSlotId: q('#wss-imp-weave-slot').value,
+                newTitle: customName,
+                chatKey: char.chatKey,
+                bindToCurrentChat: q('#wss-imp-weave-bind').checked,
+            });
+            await saveWeaveKitState(updated.state, ctx);
+            await refreshState();
+            statusEl.textContent = target === 'weave_append'
+                ? `위브키트 슬롯 "${updated.savedSlot.title}"에 분리정보 엔트리를 추가 저장했습니다.`
+                : `위브키트 새 슬롯 "${updated.savedSlot.title}"을 추가 저장했습니다.`;
+            notify('success', statusEl.textContent);
         } catch (err) {
             statusEl.textContent = err.message;
             notify('error', err.message);
