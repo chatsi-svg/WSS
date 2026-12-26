@@ -59,8 +59,8 @@ function buildDialogHtml() {
                     <div class="wss-card-head">
                         <label class="checkbox_label"><input id="wss-exp-weave-on" type="checkbox" checked><strong>1. 위브키트 시트</strong></label>
                         <select id="wss-exp-weave-fmt" class="text_pole wss-mini-select">
+                            <option value="json" selected>원본 JSON</option>
                             <option value="text">읽기 좋은 텍스트</option>
-                            <option value="json">원본 JSON</option>
                         </select>
                     </div>
                     <label for="wss-exp-weave-slot">가져올 슬롯</label>
@@ -72,8 +72,8 @@ function buildDialogHtml() {
                     <div class="wss-card-head">
                         <label class="checkbox_label"><input id="wss-exp-lore-on" type="checkbox" checked><strong>2. 연결된 로어북</strong></label>
                         <select id="wss-exp-lore-fmt" class="text_pole wss-mini-select">
+                            <option value="json" selected>원본 JSON</option>
                             <option value="text">읽기 좋은 텍스트</option>
-                            <option value="json">원본 JSON</option>
                         </select>
                     </div>
                     <div class="wss-inline-opts">
